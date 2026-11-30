@@ -149,3 +149,208 @@ ipeds_sample_sf |>
 
 ```
 
+### NHGIS data
+
+Shapefile - nation
+
+```{r}
+nation_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0010_shapefile_tl2024_us_nation_2024/US_nation_2024.shp") |>
+  st_transform(crs = 4326)
+
+colnames(nation_sf) <- tolower(colnames(nation_sf))
+
+```
+
+Shapefile - states
+
+```{r}
+
+states_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0010_shapefile_tl2024_us_state_2024/US_state_2024.shp") |>
+  st_transform(crs = 4326)
+    
+
+colnames(states_sf) <- tolower(colnames(states_sf))
+
+```
+
+Shapefile - tracts
+
+```{r}
+
+nhgis_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0009_shape/us_tract_2024/US_tract_2024.shp") |>
+  st_transform(crs = 4326)
+    
+
+colnames(nhgis_sf) <- tolower(colnames(nhgis_sf))
+
+```
+
+CSV (tract-level data on population, income etc.)
+
+```{r}
+
+nhgis <- read_csv("/home/jupyter-mca141/ppol6805-final/data/nhgis0009_ds272_20245_tract.csv")
+
+colnames(nhgis) <- tolower(colnames(nhgis))
+
+```
+
+Clean CSV data: - replace negatives with missing
+
+```{r}
+
+nhgis <- nhgis |>
+  mutate(
+    aurue001 = if_else(
+      aurue001 <= 0,
+      NA,
+      aurue001
+    )
+  )
+
+```
+
+
+Join SF + data
+
+```{r}
+
+nhgis_sf <- nhgis_sf |>
+  left_join(nhgis)
+
+```
+
+#### Testing
+
+Map of (some) states
+
+```{r}
+#| eval: false
+
+states_sf |>
+  filter(region == 3) |>
+  ggplot() +
+  geom_sf(aes(fill = shape_area))
+
+```
+
+Map of tracts (DC)
+
+```{r}
+
+nhgis_sf |> 
+  filter(
+    stusab == "DC",
+         ) |>
+  ggplot() +
+  geom_sf(
+    aes(fill = aurue001)
+  ) +
+  scale_fill_viridis_c() +
+  theme_minimal()
+
+
+
+```
+
+"Make valid"
+
+```{r}
+
+nhgis_sf <- st_make_valid(nhgis_sf)
+
+```
+
+## Create subsets
+
+Non-profit and for-profit institutions
+
+```{r}
+
+# Non-profit
+np_sf <- ipeds_sf |>
+  filter(
+    forprofit == 0
+  )
+
+# For-profit
+fp_sf <- ipeds_sf |>
+  filter(
+    forprofit == 1
+  )
+
+```
+
+
+## Merge points and tract data
+
+### Create lists of intersections
+
+For-profit
+```{r}
+
+intersections_fp <- nhgis_sf |>
+  st_intersects(fp_sf)
+
+```
+
+Not-for-profit/public
+```{r}
+
+intersections_np <- nhgis_sf |>
+  st_intersects(np_sf)
+
+```
+
+### Count # of intersecting points
+
+```{r}
+
+nhgis_sf$fp_count <- lengths(intersections_fp)
+
+nhgis_sf$np_count <- lengths(intersections_np)
+
+
+```
+
+### Testing
+
+group by intersections
+
+```{r}
+
+nhgis_sf |>
+  filter(fp_count > 0) |>
+  group_by(fp_count) |>
+  summarize(n())
+
+```
+
+map simplified tracts w/ points
+
+```{r}
+nhgis_sf  |>
+  filter(
+    stusab == "MI"
+    ) |>
+  st_simplify(dTolerance = 100) |>
+  ggplot() +
+  geom_sf(aes(fill = np_count)) +
+  scale_fill_viridis_c() +
+  theme_minimal()
+
+```
+
+
+test - merge tract/point
+
+```{r}
+
+test_merge <- nhgis_sf |>
+  filter(statefp == "11") |>
+    st_contains(ipeds_sample_sf)
+# returns a list
+
+
+
+```
