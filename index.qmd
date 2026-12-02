@@ -454,7 +454,12 @@ pal_ic <- colorFactor(
 ```{r}
 
 leaflet() |>
-  addProviderTiles("Stadia.StamenTonerLite") |>
+  addProviderTiles("Esri.WorldGrayCanvas") |>
+  setView(
+    lng = -103,
+    lat = 44,
+    zoom = 2
+  ) |>
   addPolygons(
     data = nhgis_clean_sf,
     fillColor = ~pal_mi(aurue001),
