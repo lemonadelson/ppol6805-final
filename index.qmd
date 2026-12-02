@@ -9,7 +9,7 @@ authors:
 df-print: kable
 bibliography: GIS_Manuscript.bib
 csl: chicago-17-no-url.csl
-title-block-banner: "#E69F0095"
+title-block-banner: "darkseagreen"
 title-block-banner-color: "black"
 format:
   html:
@@ -42,8 +42,8 @@ Note: `educationdata` and `here` currently not loading in Positron; using CSVs a
 library(tidyverse) |> suppressPackageStartupMessages()
 library(sf) |> suppressPackageStartupMessages()
 library(mapview) |> suppressPackageStartupMessages()
-# library(educationdata) |> suppressPackageStartupMessages()
-# library(here)
+library(educationdata) |> suppressPackageStartupMessages()
+library(leaflet)
 
 ```
 
@@ -151,25 +151,54 @@ ipeds_sample_sf |>
 
 ### NHGIS data
 
+#### Initial load - will not evaluate after running
+
 Shapefile - nation
 
 ```{r}
-nation_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0010_shapefile_tl2024_us_nation_2024/US_nation_2024.shp") |>
-  st_transform(crs = 4326)
+#| eval: false
 
-colnames(nation_sf) <- tolower(colnames(nation_sf))
+# nation_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0010_shapefile_tl2024_us_nation_2024/US_nation_2024.shp") |>
+#   st_transform(crs = 4326)
+
+# colnames(nation_sf) <- tolower(colnames(nation_sf))
 
 ```
+
+Save as simplified, corrected gpkg
+
+```{r}
+#| eval: false
+
+# nation_sf |> 
+#   st_simplify(dTolerance = 100) |>
+#   st_make_valid() |>
+#   write_sf(dsn = "/home/jupyter-mca141/ppol6805-final/data/nation_sf.gpkg")
+
+```
+
 
 Shapefile - states
 
 ```{r}
 
-states_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0010_shapefile_tl2024_us_state_2024/US_state_2024.shp") |>
-  st_transform(crs = 4326)
+# states_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0010_shapefile_tl2024_us_state_2024/US_state_2024.shp") |>
+#   st_transform(crs = 4326)
     
 
-colnames(states_sf) <- tolower(colnames(states_sf))
+# colnames(states_sf) <- tolower(colnames(states_sf))
+
+```
+
+Save as simplified, corrected gpkg
+
+```{r}
+#| eval: false
+
+# states_sf |> 
+#   st_simplify(dTolerance = 100) |>
+#   st_make_valid() |>
+#   write_sf(dsn = "/home/jupyter-mca141/ppol6805-final/data/states_sf.gpkg")
 
 ```
 
@@ -177,11 +206,50 @@ Shapefile - tracts
 
 ```{r}
 
-nhgis_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0009_shape/us_tract_2024/US_tract_2024.shp") |>
-  st_transform(crs = 4326)
+# nhgis_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis0009_shape/us_tract_2024/US_tract_2024.shp") |>
+#   st_transform(crs = 4326)
     
 
-colnames(nhgis_sf) <- tolower(colnames(nhgis_sf))
+# colnames(nhgis_sf) <- tolower(colnames(nhgis_sf))
+
+```
+
+Save as simplified, corrected gpkg
+
+```{r}
+#| eval: false
+
+# nhgis_sf |> 
+#   st_make_valid() |>
+#   st_simplify(dTolerance = 100) |>
+#   write_sf(dsn = "/home/jupyter-mca141/ppol6805-final/data/nhgis_sf.gpkg")
+
+```
+
+#### Reload as gkpgs
+
+```{r}
+# nation
+nation_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nation_sf.gpkg")
+
+# states
+states_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/states_sf.gpkg")
+
+# tracts
+nhgis_sf <- st_read("/home/jupyter-mca141/ppol6805-final/data/nhgis_sf.gpkg")
+
+```
+
+Create lower 48 + PR states file (for mapping with ggplot)
+
+```{r}
+
+states48_sf <- states_sf |>
+  filter(
+    statefp != "15",
+    statefp != "02",
+    statefp != "72"
+  )
 
 ```
 
@@ -230,7 +298,8 @@ Map of (some) states
 states_sf |>
   filter(region == 3) |>
   ggplot() +
-  geom_sf(aes(fill = shape_area))
+  geom_sf(aes(fill = shape_area)) +
+  theme_minimal()
 
 ```
 
@@ -253,13 +322,6 @@ nhgis_sf |>
 
 ```
 
-"Make valid"
-
-```{r}
-
-nhgis_sf <- st_make_valid(nhgis_sf)
-
-```
 
 ## Create subsets
 
@@ -313,6 +375,19 @@ nhgis_sf$np_count <- lengths(intersections_np)
 
 ```
 
+Create lower 48 institutions file (for mapping with ggplot)
+
+```{r}
+
+ipeds48_sf <- ipeds_sf |>
+  filter(
+    state_abbr != "HI",
+    state_abbr != "AK",
+    state_abbr != "PR"
+  )
+
+```
+
 ### Testing
 
 group by intersections
@@ -326,31 +401,77 @@ nhgis_sf |>
 
 ```
 
-map simplified tracts w/ points
+
+## Mapping
+
+Map states + points with ggplot
+(Restricted to lower 48 so zoom is correct)
 
 ```{r}
-nhgis_sf  |>
-  filter(
-    stusab == "MI"
-    ) |>
-  st_simplify(dTolerance = 100) |>
-  ggplot() +
-  geom_sf(aes(fill = np_count)) +
-  scale_fill_viridis_c() +
+
+ggplot() + 
+  geom_sf(data = states48_sf, fill = "#cfcfcf", color = "#FFFFFF") +
+  geom_sf(data = ipeds48_sf, mapping = aes(color = inst_control, alpha = 0.4)) +
   theme_minimal()
+
 
 ```
 
+### Leaflet
 
-test - merge tract/point
+"Clean" version of `nhgis_sf` cast as multipolygon
 
 ```{r}
 
-test_merge <- nhgis_sf |>
-  filter(statefp == "11") |>
-    st_contains(ipeds_sample_sf)
-# returns a list
+nhgis_clean_sf <- nhgis_sf |>
+  st_cast("MULTIPOLYGON")
 
+```
 
+Test sf of just MA
+
+```{r}
+
+ma_sf <- nhgis_clean_sf |> 
+  filter(statefp == "25")
+```
+
+Create color palettes for income, institution type
+
+```{r}
+
+pal_mi <- colorNumeric(
+  palette = "BuGn",
+  domain = nhgis_sf$aurue001
+)
+
+pal_ic <- colorFactor(
+  palette = c("brown1", "deepskyblue3", "darkgoldenrod2"),
+  domain = ipeds_sf$inst_control
+)
+```
+
+```{r}
+
+leaflet() |>
+  addProviderTiles("Stadia.StamenTonerLite") |>
+  addPolygons(
+    data = nhgis_clean_sf,
+    fillColor = ~pal_mi(aurue001),
+    fillOpacity = 0.8,
+    color = "#FFFFFF",
+    weight = 0.5,
+   # popup = ~paste0(tracta, " · Med HH Inc $", aurue001, " · Pop ", auo7e001)
+   ) |>
+  addCircleMarkers(
+    data = ipeds_sf,
+    radius = 8,
+    weight = 0.05,
+    color = "#FFFFFF",
+    fillColor = ~pal_ic(ipeds_sf$inst_control),
+    fillOpacity = 0.6,
+    popup = ~paste0(ipeds_sf$inst_name, " (", ipeds_sf$inst_control, ")"
+   )  
+  )
 
 ```
