@@ -333,13 +333,28 @@ Non-profit and for-profit institutions
 np_sf <- ipeds_sf |>
   filter(
     forprofit == 0
+  ) |>
+  select(
+    unitid,
+    state_abbr,
+    inst_name,
+    inst_control,
+    institution_level
   )
 
 # For-profit
 fp_sf <- ipeds_sf |>
   filter(
     forprofit == 1
+  ) |>
+    select(
+    unitid,
+    state_abbr,
+    inst_name,
+    inst_control,
+    institution_level
   )
+
 
 ```
 
@@ -419,12 +434,24 @@ ggplot() +
 
 ### Leaflet
 
-"Clean" version of `nhgis_sf` cast as multipolygon
+"Clean" version of `nhgis_sf`: limited to tracts with institutions; cast as multipolygon
 
 ```{r}
 
 nhgis_clean_sf <- nhgis_sf |>
-  st_cast("MULTIPOLYGON")
+  filter(fp_count > 0 | np_count > 0) |>
+  st_cast("MULTIPOLYGON") |>
+  select(
+    gisjoin,
+    statefp,
+    countyfp,
+    tractce,
+    tracta,
+    aurue001,
+    auo7e001,
+    fp_count,
+    np_count
+  )
 
 ```
 
@@ -442,7 +469,7 @@ Create color palettes for income, institution type
 
 pal_mi <- colorNumeric(
   palette = "BuGn",
-  domain = nhgis_sf$aurue001
+  domain = nhgis_clean_sf$aurue001
 )
 
 pal_ic <- colorFactor(
@@ -451,8 +478,9 @@ pal_ic <- colorFactor(
 )
 ```
 
+#### Non-profit and public institutions
+
 ```{r}
-#| eval: false
 
 leaflet() |>
   addProviderTiles("Esri.WorldGrayCanvas") |>
@@ -465,18 +493,50 @@ leaflet() |>
     data = nhgis_clean_sf,
     fillColor = ~pal_mi(aurue001),
     fillOpacity = 0.8,
-    color = "#FFFFFF",
+    color = "#0e3600",
     weight = 0.5,
    # popup = ~paste0(tracta, " · Med HH Inc $", aurue001, " · Pop ", auo7e001)
    ) |>
   addCircleMarkers(
-    data = ipeds_sf,
+    data = np_sf,
     radius = 8,
     weight = 0.05,
     color = "#FFFFFF",
-    fillColor = ~pal_ic(ipeds_sf$inst_control),
+    fillColor = ~pal_ic(np_sf$inst_control),
     fillOpacity = 0.6,
-    popup = ~paste0(ipeds_sf$inst_name, " (", ipeds_sf$inst_control, ")"
+    popup = ~paste0(np_sf$inst_name, " (", np_sf$inst_control, ")"
+   )  
+  )
+
+```
+
+#### For-profit institutions
+
+```{r}
+
+leaflet() |>
+  addProviderTiles("Esri.WorldGrayCanvas") |>
+  setView(
+    lng = -103,
+    lat = 44,
+    zoom = 2
+  ) |>
+  addPolygons(
+    data = nhgis_clean_sf,
+    fillColor = ~pal_mi(aurue001),
+    fillOpacity = 0.8,
+    color = "#0e3600",
+    weight = 0.5,
+    popup = ~paste0(tracta, " · Med HH Inc $", aurue001, " · Pop ", auo7e001)
+   ) |>
+  addCircleMarkers(
+    data = fp_sf,
+    radius = 8,
+    weight = 0.05,
+    color = "#FFFFFF",
+    fillColor = ~pal_ic(fp_sf$inst_control),
+    fillOpacity = 0.6,
+    popup = ~paste0(fp_sf$inst_name, " (", fp_sf$inst_control, ")"
    )  
   )
 
