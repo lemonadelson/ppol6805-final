@@ -452,6 +452,7 @@ pal_ic <- colorFactor(
 ```
 
 ```{r}
+#| eval: false
 
 leaflet() |>
   addProviderTiles("Esri.WorldGrayCanvas") |>
